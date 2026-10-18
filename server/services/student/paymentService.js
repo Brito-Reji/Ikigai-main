@@ -426,7 +426,7 @@ export const getOrderHistoryService = async userId => {
       const payments = await Payment.find({
         razorpayOrderId: order.razorpayOrderId,
         userId,
-      }).select("courseId status amount refundAmount refundedAt");
+      }).select("courseId status refundAmount refundedAt");
 
       return {
         ...order.toObject(),

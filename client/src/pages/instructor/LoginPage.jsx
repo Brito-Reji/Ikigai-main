@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { ArrowRight, Eye, EyeOff } from "lucide-react";
-import { useNavigate, Link } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import GoogleAuth from "@/components/common/GoogleAuth.jsx";
 import { useInstructorAuth } from "@/hooks/useRedux.js";
 import { loginInstructor, clearInstructorError } from "@/store/slices/instructorAuthSlice.js";
@@ -276,20 +276,20 @@ function LoginPage() {
 
               {/* Forgot Password & Sign Up Link */}
               <div className="flex items-center justify-between text-sm">
-                <Link
-                  to="/instructor/forget-password"
+                <a
+                  href="/instructor/forget-password"
                   className="text-indigo-600 hover:text-indigo-700 font-medium"
                 >
                   Forgot password?
-                </Link>
+                </a>
                 <div className="text-gray-600">
                   New instructor?{" "}
-                  <Link
-                    to="/instructor/signup"
+                  <a
+                    href="/instructor/signup"
                     className="text-indigo-600 hover:text-indigo-700 font-medium"
                   >
                     Sign up
-                  </Link>
+                  </a>
                 </div>
               </div>
 
