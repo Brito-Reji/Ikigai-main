@@ -93,50 +93,50 @@ PORT=5000
 NODE_ENV=development
 
 # MongoDB
-MONGO_URI=your_mongodb_connection_string
+CONNECTION_STRING=your_mongodb_connection_string
 
 # JWT
-JWT_SECRET=your_jwt_secret_key
-JWT_EXPIRES_IN=7d
+JWT_ACCESS_SECRET=your_jwt_access_secret
+JWT_REFRESH_SECRET=your_jwt_refresh_secret
+VITE_GOOGLE_ID=your_google_oauth_client_id
 
 # Razorpay
 RAZORPAY_KEY_ID=your_razorpay_key_id
 RAZORPAY_KEY_SECRET=your_razorpay_key_secret
 
 # Cloudinary
-CLOUDINARY_CLOUD_NAME=your_cloudinary_cloud_name
+CLOUDNARY_CLOUD_NAME=your_cloudinary_cloud_name
 CLOUDINARY_API_KEY=your_cloudinary_api_key
 CLOUDINARY_API_SECRET=your_cloudinary_api_secret
 
-#Cloudfront
-
+# CloudFront
+CF_DOMAIN=your_cloudfront_domain
 CF_KEY_PAIR_ID=your_cloudfront_pair_id
 CF_PRIVATE_KEY_PATH=./keys/private_key.pem
 
 # AWS S3
-AWS_ACCESS_KEY_ID=your_aws_access_key_id
-AWS_SECRET_ACCESS_KEY=your_aws_secret_access_key
+AWS_ACCESS_KEY=your_aws_access_key_id
+AWS_SECRET_KEY=your_aws_secret_access_key
 AWS_REGION=your_aws_region
-AWS_S3_BUCKET_NAME=your_s3_bucket_name
+S3_BUCKET=your_s3_bucket_name
 
 # Nodemailer
-EMAIL_HOST=smtp.gmail.com
-EMAIL_PORT=587
-EMAIL_USER=your_email@gmail.com
-EMAIL_PASS=your_email_app_password
+EMAIL=your_email@gmail.com
+NODE_MAILER_PASSWORD=your_email_app_password
 
 # Google GenAI
-GOOGLE_GENAI_API_KEY=your_google_genai_api_key
+GEMINI_API_KEY=your_google_genai_api_key
 
 # Telegram alerts (optional — skip to disable)
 TELEGRAM_BOT_TOKEN=your_telegram_bot_token
 TELEGRAM_CHAT_ID=your_telegram_chat_id_numeric_id_not_username
 
-The bot replies to `/start` and `/status` in Telegram, and sends a short "online" message when the server starts.
-
 # Frontend URL (for CORS)
-CLIENT_URL=http://localhost:5173
+FRONTEND_URL=http://localhost:5173
+BACKEND_URL=http://localhost:5000
 ```
+
+The Telegram bot replies to `/start` and `/status` and sends an online message when the server starts.
 
 #### 3. Set up the Frontend
 
@@ -148,9 +148,9 @@ npm install
 Create a `.env` file inside `client/`:
 
 ```env
-VITE_API_BASE_URL=http://localhost:5000
+VITE_API_URL=http://localhost:5000
+VITE_GOOGLE_ID=your_google_oauth_client_id
 VITE_RAZORPAY_KEY_ID=your_razorpay_key_id
-VITE_SOCKET_URL=http://localhost:5000
 ```
 
 #### 4. Run the Application
@@ -170,6 +170,18 @@ npm run dev
 ```
 
 The app will be available at `http://localhost:5173`.
+
+## Production deployment
+
+In GitHub, open **Settings → Environments → production** and add an environment secret named `BACKEND_ENV`. Paste the complete production `server/.env` as multiline text, including `NODE_ENV=production`. If you already have the production file locally, you can upload it with GitHub CLI.
+
+```bash
+gh secret set BACKEND_ENV --repo Brito-Reji/Ikigai-main --env production < server/.env
+```
+
+The backend workflow uses the existing `HOST`, `USERNAME`, and `SSH_KEY` secrets. On pushes to `main`, it writes `server/.env` on EC2 before restarting PM2. Set `CF_PRIVATE_KEY_PATH` to the location of the CloudFront private key on EC2.
+
+Set the three frontend `VITE_*` values in the Vercel project's environment settings. Vite includes these values in the public browser bundle.
 
 ---
 

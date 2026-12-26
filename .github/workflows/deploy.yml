@@ -7,20 +7,42 @@ on:
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    environment: production
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
 
+      - name: Prepare backend environment
+        id: backend-env
+        env:
+          BACKEND_ENV: ${{ secrets.BACKEND_ENV }}
+        run: |
+          if [[ ! "$BACKEND_ENV" =~ [^[:space:]] ]]; then
+            echo "::error::Set BACKEND_ENV in the production environment on GitHub."
+            exit 1
+          fi
+          encoded=$(printf '%s' "$BACKEND_ENV" | base64 -w 0)
+          echo "::add-mask::$encoded"
+          printf 'encoded=%s\n' "$encoded" >> "$GITHUB_OUTPUT"
+
       - name: Deploy via SSH
         uses: appleboy/ssh-action@v1.0.3
+        env:
+          BACKEND_ENV_BASE64: ${{ steps.backend-env.outputs.encoded }}
         with:
           host: ${{ secrets.HOST }}
           username: ${{ secrets.USERNAME }}
           key: ${{ secrets.SSH_KEY }}
+          envs: BACKEND_ENV_BASE64
           script: |
+            set -e
+            test -n "$BACKEND_ENV_BASE64"
+
             # Load NVM (Node Version Manager) environment
             export NVM_DIR="$HOME/.nvm"
-            [ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh"
+            if [ -s "$NVM_DIR/nvm.sh" ]; then
+              . "$NVM_DIR/nvm.sh"
+            fi
 
             # Navigate to the server folder
             cd ~/Ikigai-main/server
@@ -31,6 +53,14 @@ jobs:
 
             # Install dependencies
             npm install
+
+            # Replace the dotenv file only after the transfer succeeds.
+            env_file=$(mktemp .env.XXXXXX)
+            trap 'rm -f "$env_file"' EXIT
+            printf '%s' "$BACKEND_ENV_BASE64" | base64 --decode > "$env_file"
+            test -s "$env_file"
+            mv -fT "$env_file" .env
+            unset BACKEND_ENV_BASE64
 
             # Restart the backend with legacy OpenSSL support for compatibility
             NODE_OPTIONS=--openssl-legacy-provider pm2 restart ikigai-backend || NODE_OPTIONS=--openssl-legacy-provider pm2 start server.js --name "ikigai-backend"
