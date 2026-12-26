@@ -1,7 +1,9 @@
 import morgan from "morgan";
 import logger from "../utils/logger.js";
+import { videoRequestLogPath } from "../config/videoDelivery.js";
 
 const isProd = process.env.NODE_ENV === "production";
+morgan.token("safe-url", videoRequestLogPath);
 
 // custom tokens
 morgan.token("user-id", (req) => {
@@ -18,11 +20,11 @@ morgan.token("response-time-ms", (req, res) => {
 });
 
 // dev format
-const devFormat = ":method :url :status :response-time ms - :res[content-length]";
+const devFormat = ":method :safe-url :status :response-time ms - :res[content-length]";
 
 // combined format
 const combinedFormat =
-  ":remote-addr - :user-id [:user-role] [:date[clf]] \":method :url HTTP/:http-version\" :status :res[content-length] \":referrer\" \":user-agent\"";
+  ":remote-addr - :user-id [:user-role] [:date[clf]] \":method :safe-url HTTP/:http-version\" :status :res[content-length] \":referrer\" \":user-agent\"";
 
 // morgan middleware
 const morganMiddleware = morgan(

@@ -1,4 +1,5 @@
 import logger from "../utils/logger.js";
+import { videoRequestLogPath } from "../config/videoDelivery.js";
 
 // Global error handler
 // eslint-disable-next-line no-unused-vars
@@ -9,7 +10,7 @@ export const errorHandler = (err, req, res, next) => {
   const message = err.message || "Internal Server Error";
 
   logger.error(
-    `${statusCode} - ${message} - ${req.originalUrl} - ${req.method}`
+    `${statusCode} - ${message} - ${videoRequestLogPath(req)} - ${req.method}`
   );
 
   res.status(statusCode).json({

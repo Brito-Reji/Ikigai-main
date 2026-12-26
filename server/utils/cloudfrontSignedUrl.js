@@ -6,49 +6,23 @@ import { AppError } from "../errors/AppError.js";
 import { HTTP_STATUS } from "./httpStatus.js";
 
 
-let privateKey = null;
+let privateKey;
 
-if (cloudfrontConfig.privateKeyPath) {
-  try {
-    const cleanPath = cloudfrontConfig.privateKeyPath?.trim();
-
-    console.log("CONFIG PATH:", cleanPath);
-
-    const privateKeyPath = path.resolve(process.cwd(), cleanPath);
-
-    console.log("RESOLVED PATH:", privateKeyPath);
-
-    privateKey = fs.readFileSync(privateKeyPath, "utf8");
-
-    console.log("PRIVATE KEY LOADED SUCCESS");
-  } catch (err) {
-    console.error("PRIVATE KEY ERROR:", err);
-  }
-   
-}
-
-// Signed URL for a single resource (MP4 etc)
-export function generateSignedUrl(objectPath, expiresIn = 1800) {
-    if (!privateKey || !cloudfrontConfig.domain || !cloudfrontConfig.keyPairId) {
-        throw new AppError("CloudFront is not configured.", HTTP_STATUS.BAD_REQUEST);
+function getPrivateKey() {
+    if (!cloudfrontConfig?.privateKeyPath || !cloudfrontConfig.domain || !cloudfrontConfig.keyPairId) {
+        throw new AppError("CloudFront is not configured.", HTTP_STATUS.INTERNAL_SERVER_ERROR);
     }
-
-    const url = `https://${cloudfrontConfig.domain}${objectPath}`;
-    const dateLessThan = new Date(Date.now() + expiresIn * 1000).toISOString();
-
-    return cfSignedUrl({
-        url,
-        keyPairId: cloudfrontConfig.keyPairId,
-        privateKey,
-        dateLessThan,
-    });
+    try {
+        privateKey ??= fs.readFileSync(path.resolve(cloudfrontConfig.privateKeyPath.trim()), "utf8");
+        return privateKey;
+    } catch {
+        throw new AppError("CloudFront signing key is unavailable.", HTTP_STATUS.INTERNAL_SERVER_ERROR);
+    }
 }
 
 // Signed URL params for an HLS directory (wildcard policy)
 export function generateHlsSignedParams(basePath, m3u8Key, expiresIn = 3600) {
-    if (!privateKey || !cloudfrontConfig.domain || !cloudfrontConfig.keyPairId) {
-        throw new AppError("CloudFront is not configured.", HTTP_STATUS.BAD_REQUEST);
-    }
+    const privateKey = getPrivateKey();
 
     const wildcardUrl = `https://${cloudfrontConfig.domain}/${basePath}/*`;
     const expires = Math.floor(Date.now() / 1000) + expiresIn;

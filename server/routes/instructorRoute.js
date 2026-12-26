@@ -18,10 +18,8 @@ import {
   updateLesson,
   deleteLesson,
 } from "../controllers/instructor/chapterController.js";
-import {
-  uploadVideo,
-  getVideoUrl,
-} from "../controllers/instructor/videoController.js";
+import { uploadVideo } from "../controllers/instructor/videoController.js";
+import { getSecureStreamUrl } from "../controllers/instructor/streamController.js";
 import {
   getProfile,
   updateProfile,
@@ -89,7 +87,7 @@ router.delete(
 
 // Video upload
 router.post("/upload-video", upload.single("video"), uploadVideo);
-router.get("/video-url", getVideoUrl);
+router.get("/video-url", getSecureStreamUrl);
 
 // Profile
 router.get("/profile", getProfile);

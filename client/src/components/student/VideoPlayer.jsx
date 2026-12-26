@@ -1,4 +1,4 @@
-import React, { useRef, useState, useEffect } from "react";
+import { useRef, useState, useEffect } from "react";
 import {
     Play,
     Pause,
@@ -9,15 +9,16 @@ import {
     Settings,
     Loader2,
 } from "lucide-react";
-import axios from "axios";
 import Hls from "hls.js";
+import studentApi from "@/api/axiosConfig";
+import instructorApi from "@/api/instructorAxiosConfig";
+import adminApi from "@/api/adminAxiosConfig";
 
-const API = (import.meta.env.VITE_API_URL || "http://localhost:3000") + "/api";
+const playbackClients = { student: studentApi, instructor: instructorApi, admin: adminApi };
 
-const VideoPlayer = ({ videoUrl, onTimeUpdate, onEnded }) => {
+const VideoPlayer = ({ videoUrl, viewerRole = "student", onTimeUpdate, onEnded }) => {
     const videoRef = useRef(null);
-    const hlsRef = useRef(null);
-    const signingParamsRef = useRef(null);
+    const resumeRef = useRef(null);
     const controlsTimeoutRef = useRef(null);
 
     const [isPlaying, setIsPlaying] = useState(false);
@@ -32,85 +33,124 @@ const VideoPlayer = ({ videoUrl, onTimeUpdate, onEnded }) => {
     const [isBuffering, setIsBuffering] = useState(false);
     const [hasError, setHasError] = useState(false);
 
-    // Fetch signed HLS URL + signing params
-    const fetchSignedUrl = async () => {
-        const { data } = await axios.get(
-            `${API}/public/stream-video?videoPath=${encodeURIComponent(videoUrl)}`
-        );
-        if (!data.success || !data.data?.url) throw new Error("Invalid response");
-        signingParamsRef.current = data.data.signingParams || null;
-        return data.data.url;
-    };
+    const [retry, setRetry] = useState(0);
 
-    // Init HLS player
-    const initHls = (signedUrl) => {
-        const video = videoRef.current;
-        if (!video) return;
-
-        if (hlsRef.current) {
-            hlsRef.current.destroy();
-            hlsRef.current = null;
-        }
-
-        if (!Hls.isSupported()) {
-            // Safari native HLS
-            video.src = signedUrl;
-            return;
-        }
-
-        const hls = new Hls({
-            xhrSetup: (xhr, url) => {
-                const params = signingParamsRef.current;
-                if (params && !url.includes("Policy=")) {
-                    const qs = new URLSearchParams(params).toString();
-                    const sep = url.includes("?") ? "&" : "?";
-                    xhr.open("GET", `${url}${sep}${qs}`, true);
-                }
-            },
-        });
-
-        hlsRef.current = hls;
-        hls.loadSource(signedUrl);
-        hls.attachMedia(video);
-
-        hls.on(Hls.Events.MANIFEST_PARSED, () => setIsBuffering(false));
-
-        hls.on(Hls.Events.ERROR, (_, err) => {
-            if (!err.fatal) return;
-            if (err.type === Hls.ErrorTypes.NETWORK_ERROR) {
-                hls.startLoad();
-            } else if (err.type === Hls.ErrorTypes.MEDIA_ERROR) {
-                hls.recoverMediaError();
-            } else {
-                hls.destroy();
-                hlsRef.current = null;
-                setHasError(true);
-                setIsBuffering(false);
-            }
-        });
-    };
-
-    // Load on mount / videoUrl change
     useEffect(() => {
-        if (!videoUrl) return;
+        const video = videoRef.current;
+        if (!videoUrl || !video) return;
 
-        setIsBuffering(true);
-        setHasError(false);
+        const api = playbackClients[viewerRole];
+        const abort = new AbortController();
+        let hls;
+        let loading = false;
+        let expiresAt = 0;
+        let lastRecovery = 0;
+        let pendingResume;
 
-        fetchSignedUrl()
-            .then(initHls)
-            .catch(() => {
-                setHasError(true);
-                setIsBuffering(false);
-            });
+        const position = () => ({
+            videoUrl, time: video.currentTime, playing: !video.paused, rate: video.playbackRate,
+        });
+        const restorePosition = () => {
+            if (!hls) setIsBuffering(false);
+            if (!pendingResume) return;
+            const { time, playing, rate } = pendingResume;
+            pendingResume = null;
+            if (Number.isFinite(video.duration)) video.currentTime = Math.min(time, video.duration);
+            video.playbackRate = rate;
+            if (playing) video.play().catch(() => setIsPlaying(false));
+        };
+        const fail = () => {
+            resumeRef.current = pendingResume || position();
+            video.pause();
+            setHasError(true);
+            setIsBuffering(false);
+            setIsPlaying(false);
+        };
+
+        async function load(resume) {
+            loading = true;
+            const previous = hls;
+            hls = null;
+            previous?.destroy();
+            pendingResume = resume;
+            setIsBuffering(true);
+            setHasError(false);
+            try {
+                const { data } = await api.get("/public/stream-video", {
+                    params: { videoPath: videoUrl },
+                    signal: abort.signal,
+                });
+                if (abort.signal.aborted) return;
+                const { url, signingParams, expiresAt: expiry } = data.data;
+                const apiUrl = new URL(api.defaults.baseURL, window.location.origin);
+                const playlist = new URL(url, apiUrl).href;
+                expiresAt = expiry * 1000;
+
+                if (!Hls.isSupported()) {
+                    video.src = playlist;
+                    return;
+                }
+
+                const instance = new Hls({
+                    startPosition: resume?.time ?? -1,
+                    ...(signingParams && {
+                        xhrSetup(xhr, url) {
+                            const target = new URL(url);
+                            if (target.origin !== new URL(playlist).origin || target.searchParams.has("Policy")) return;
+                            for (const [name, value] of Object.entries(signingParams)) target.searchParams.set(name, value);
+                            xhr.open("GET", target.href, true);
+                        },
+                    }),
+                });
+                hls = instance;
+                instance.on(Hls.Events.MANIFEST_PARSED, () => setIsBuffering(false));
+                instance.on(Hls.Events.ERROR, (_, error) => {
+                    if (!error.fatal || hls !== instance) return;
+                    if (error.type === Hls.ErrorTypes.NETWORK_ERROR) {
+                        recover(error.response?.code ?? error.networkDetails?.status);
+                    } else if (error.type === Hls.ErrorTypes.MEDIA_ERROR) {
+                        instance.recoverMediaError();
+                    } else {
+                        fail();
+                    }
+                });
+                instance.loadSource(playlist);
+                instance.attachMedia(video);
+            } catch {
+                if (!abort.signal.aborted) fail();
+            } finally {
+                loading = false;
+            }
+        }
+
+        function recover(status) {
+            if (loading || abort.signal.aborted) return;
+            const now = Date.now();
+            const refreshable = !status || status === 401 || status === 403 || now >= expiresAt;
+            if (refreshable && now - lastRecovery > 30000) {
+                lastRecovery = now;
+                void load(pendingResume || position());
+            } else {
+                fail();
+            }
+        }
+
+        const nativeError = () => { if (!hls) recover(); };
+        video.addEventListener("loadedmetadata", restorePosition);
+        video.addEventListener("error", nativeError);
+        const resume = resumeRef.current?.videoUrl === videoUrl ? resumeRef.current : null;
+        resumeRef.current = null;
+        void load(resume);
 
         return () => {
-            if (hlsRef.current) {
-                hlsRef.current.destroy();
-                hlsRef.current = null;
-            }
+            abort.abort();
+            video.removeEventListener("loadedmetadata", restorePosition);
+            video.removeEventListener("error", nativeError);
+            hls?.destroy();
+            video.removeAttribute("src");
+            video.load();
         };
-    }, [videoUrl]);
+    }, [videoUrl, viewerRole, retry]);
 
     // Video event listeners
     useEffect(() => {
@@ -212,36 +252,23 @@ const VideoPlayer = ({ videoUrl, onTimeUpdate, onEnded }) => {
         );
     }
 
-    // Error
-    if (hasError) {
-        return (
-            <div className="bg-gray-900 rounded-lg min-h-[400px] flex flex-col items-center justify-center gap-3">
-                <p className="text-red-400 text-sm">Failed to load video</p>
-                <button
-                    onClick={() => {
-                        setHasError(false);
-                        setIsBuffering(true);
-                        fetchSignedUrl()
-                            .then(initHls)
-                            .catch(() => {
-                                setHasError(true);
-                                setIsBuffering(false);
-                            });
-                    }}
-                    className="px-4 py-2 bg-blue-600 text-white text-sm rounded-lg hover:bg-blue-700 transition-colors"
-                >
-                    Retry
-                </button>
-            </div>
-        );
-    }
-
     return (
         <div
             className="relative bg-black rounded-lg overflow-hidden min-h-[400px] flex items-center justify-center"
             onMouseMove={handleMouseMove}
             onMouseLeave={() => isPlaying && setShowControls(false)}
         >
+            {hasError && (
+                <div className="absolute inset-0 z-20 bg-gray-900 flex flex-col items-center justify-center gap-3">
+                    <p className="text-red-400 text-sm">Failed to load video</p>
+                    <button
+                        onClick={() => setRetry(value => value + 1)}
+                        className="px-4 py-2 bg-blue-600 text-white text-sm rounded-lg hover:bg-blue-700 transition-colors"
+                    >
+                        Retry
+                    </button>
+                </div>
+            )}
             {isBuffering && (
                 <div className="absolute z-10">
                     <Loader2 className="w-12 h-12 text-blue-600 animate-spin" />
@@ -253,7 +280,8 @@ const VideoPlayer = ({ videoUrl, onTimeUpdate, onEnded }) => {
                 className="w-full max-h-[70vh] object-contain"
                 onClick={togglePlay}
                 onWaiting={() => setIsBuffering(true)}
-                onPlaying={() => setIsBuffering(false)}
+                onPlaying={() => { setIsBuffering(false); setIsPlaying(true); }}
+                onPause={() => setIsPlaying(false)}
                 controlsList="nodownload"
                 onContextMenu={(e) => e.preventDefault()}
             />

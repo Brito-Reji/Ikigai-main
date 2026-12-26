@@ -1,34 +1,25 @@
 import asyncHandler from "express-async-handler";
-import { HTTP_STATUS } from "../../utils/httpStatus.js";
-import { generateHlsSignedParams } from "../../utils/cloudfrontSignedUrl.js";
+import { videoDeliveryProvider } from "../../config/videoDelivery.js";
+import { AppError } from "../../errors/AppError.js";
+import { getVideoPlayback } from "../../services/videoPlaybackService.js";
+import { getS3Manifest } from "../../utils/s3Hls.js";
 
 export const getSecureStreamUrl = asyncHandler(async (req, res) => {
-    const { videoPath } = req.query;
+  const data = await getVideoPlayback(req.user, req.query.videoPath);
+  res.set("Cache-Control", "private, no-store").json({
+    success: true,
+    message: "HLS access granted",
+    data,
+  });
+});
 
-    if (!videoPath) {
-        return res.status(HTTP_STATUS.BAD_REQUEST).json({
-            success: false,
-            message: "Video path is required",
-            data: {},
-        });
-    }
+export const getVideoManifest = asyncHandler(async (req, res) => {
+  res.set({
+    "Cache-Control": "private, no-store",
+    "Referrer-Policy": "no-referrer",
+  });
+  if (videoDeliveryProvider !== "s3") throw new AppError("Video playlist not found", 404);
 
-    const s3Key = videoPath.startsWith("/") ? videoPath.substring(1) : videoPath;
-
-    if (!s3Key.endsWith(".m3u8")) {
-        return res.status(HTTP_STATUS.BAD_REQUEST).json({
-            success: false,
-            message: "Only HLS (.m3u8) videos are supported",
-            data: {},
-        });
-    }
-
-    const basePath = s3Key.substring(0, s3Key.lastIndexOf("/"));
-    const { url, signingParams } = generateHlsSignedParams(basePath, s3Key, 3600);
-
-    res.status(HTTP_STATUS.OK).json({
-        success: true,
-        message: "HLS access granted",
-        data: { url, signingParams },
-    });
+  const playlist = await getS3Manifest(req.query.ticket);
+  res.type("application/vnd.apple.mpegurl").send(playlist);
 });

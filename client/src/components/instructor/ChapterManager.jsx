@@ -654,7 +654,7 @@ function VideoPreviewModal({ lesson, onClose }) {
           </button>
         </div>
         
-        <VideoPlayer videoUrl={lesson.videoUrl} />
+        <VideoPlayer videoUrl={lesson.videoUrl} viewerRole="instructor" />
       </div>
     </div>
   );

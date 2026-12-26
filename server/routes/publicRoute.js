@@ -1,5 +1,6 @@
 import { Router } from "express";
 import authenticate from "../middlewares/authenticate.js";
+import authorize from "../middlewares/authorize.js";
 import {
   getPublishedCourses,
   getFeaturedCourses,
@@ -10,7 +11,7 @@ import {
 } from "../controllers/public/courseController.js";
 
 import { getCategories } from "../controllers/admin/categoryController.js";
-import { getSecureStreamUrl } from "../controllers/instructor/streamController.js";
+import { getSecureStreamUrl, getVideoManifest } from "../controllers/instructor/streamController.js";
 import getPublicCouponsController from "../controllers/public/publicCoponConroller.js";
 import { recordVisit } from "../controllers/public/visitController.js";
 
@@ -34,7 +35,8 @@ router.get(
 // public reviews (no auth needed)
 router.get("/courses/:courseId/reviews", getPublicCourseReviews);
 
-router.get("/stream-video", getSecureStreamUrl);
+router.get("/stream-video", authenticate, authorize("student", "instructor", "admin"), getSecureStreamUrl);
+router.get("/video-manifest.m3u8", getVideoManifest);
 
 router.get("/", getCategories);
 

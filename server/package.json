@@ -7,6 +7,7 @@
   "scripts": {
     "dev": "OPENSSL_CONF=./openssl-legacy.cnf NODE_OPTIONS=--openssl-legacy-provider nodemon server.js",
     "dev:inspect": "nodemon --watch src --exec \"node --inspect-brk=9229 -r dotenv/config src/index.js\"",
+    "test": "node --test",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix"
   },

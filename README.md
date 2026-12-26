@@ -109,10 +109,14 @@ CLOUDNARY_CLOUD_NAME=your_cloudinary_cloud_name
 CLOUDINARY_API_KEY=your_cloudinary_api_key
 CLOUDINARY_API_SECRET=your_cloudinary_api_secret
 
-# CloudFront
-CF_DOMAIN=your_cloudfront_domain
-CF_KEY_PAIR_ID=your_cloudfront_pair_id
-CF_PRIVATE_KEY_PATH=./keys/private_key.pem
+# Video delivery. Use s3 for private S3 presigned URLs.
+# Existing deployments default to cloudfront when this variable is omitted.
+VIDEO_DELIVERY_PROVIDER=s3
+
+# Set these only when VIDEO_DELIVERY_PROVIDER=cloudfront.
+# CF_DOMAIN=your_cloudfront_domain
+# CF_KEY_PAIR_ID=your_cloudfront_pair_id
+# CF_PRIVATE_KEY_PATH=./keys/private_key.pem
 
 # AWS S3
 AWS_ACCESS_KEY=your_aws_access_key_id
@@ -179,7 +183,9 @@ In GitHub, open **Settings → Environments → production** and add an environm
 gh secret set BACKEND_ENV --repo Brito-Reji/Ikigai-main --env production < server/.env
 ```
 
-The backend workflow uses the existing `HOST`, `USERNAME`, and `SSH_KEY` secrets. On pushes to `main`, it writes `server/.env` on EC2 before restarting PM2. Set `CF_PRIVATE_KEY_PATH` to the location of the CloudFront private key on EC2.
+The backend workflow uses the existing `HOST`, `USERNAME`, and `SSH_KEY` secrets. On pushes to `main`, it writes `server/.env` on EC2 before restarting PM2. In CloudFront mode, set `CF_PRIVATE_KEY_PATH` to the location of the private key on EC2.
+
+To deploy without CloudFront, set `VIDEO_DELIVERY_PROVIDER=s3` in `BACKEND_ENV` and omit the `CF_*` settings. Use the [backend environment template](server/.env.example) and the [deployment guide](FRESH-DEPLOYMENT.md#4-choose-s3-or-cloudfront-video-delivery) for private S3 permissions, CORS, and testing.
 
 Set the three frontend `VITE_*` values in the Vercel project's environment settings. Vite includes these values in the public browser bundle.
 

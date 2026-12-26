@@ -1,5 +1,4 @@
 import {  uploadFolderToS3 } from "../../utils/s3Upload.js";
-import { generateSignedUrl } from "../../utils/cloudfrontSignedUrl.js";
 import { convertVideoToHls } from "../../utils/videoTranscoder.js";
 import fs from "fs";
 import path from "path";
@@ -28,9 +27,4 @@ export const uploadVideoService = async (file, courseId, chapterId) => {
         s3Key: m3u8Key,
         videoPath: `/${m3u8Key}`,
     };
-};
-
-// Generate signed URL
-export const getSignedVideoUrlService = (videoPath) => {
-    return generateSignedUrl(videoPath, 3600);
 };
