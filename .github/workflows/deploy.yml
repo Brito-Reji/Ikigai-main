@@ -16,14 +16,87 @@ jobs:
         id: backend-env
         env:
           BACKEND_ENV: ${{ secrets.BACKEND_ENV }}
+          DOTENV_NODE_ENV: ${{ secrets.NODE_ENV }}
+          DOTENV_PORT: ${{ secrets.PORT }}
+          DOTENV_FRONTEND_URL: ${{ secrets.FRONTEND_URL }}
+          DOTENV_BACKEND_URL: ${{ secrets.BACKEND_URL }}
+          DOTENV_CONNECTION_STRING: ${{ secrets.CONNECTION_STRING }}
+          DOTENV_JWT_ACCESS_SECRET: ${{ secrets.JWT_ACCESS_SECRET }}
+          DOTENV_JWT_REFRESH_SECRET: ${{ secrets.JWT_REFRESH_SECRET }}
+          DOTENV_VITE_GOOGLE_ID: ${{ secrets.VITE_GOOGLE_ID }}
+          DOTENV_RAZORPAY_KEY_ID: ${{ secrets.RAZORPAY_KEY_ID }}
+          DOTENV_RAZORPAY_KEY_SECRET: ${{ secrets.RAZORPAY_KEY_SECRET }}
+          DOTENV_CLOUDNARY_CLOUD_NAME: ${{ secrets.CLOUDNARY_CLOUD_NAME }}
+          DOTENV_CLOUDINARY_API_KEY: ${{ secrets.CLOUDINARY_API_KEY }}
+          DOTENV_CLOUDINARY_API_SECRET: ${{ secrets.CLOUDINARY_API_SECRET }}
+          DOTENV_VIDEO_DELIVERY_PROVIDER: ${{ secrets.VIDEO_DELIVERY_PROVIDER }}
+          DOTENV_AWS_REGION: ${{ secrets.AWS_REGION }}
+          DOTENV_AWS_ACCESS_KEY: ${{ secrets.AWS_ACCESS_KEY }}
+          DOTENV_AWS_SECRET_KEY: ${{ secrets.AWS_SECRET_KEY }}
+          DOTENV_S3_BUCKET: ${{ secrets.S3_BUCKET }}
+          DOTENV_CF_DOMAIN: ${{ secrets.CF_DOMAIN }}
+          DOTENV_CF_KEY_PAIR_ID: ${{ secrets.CF_KEY_PAIR_ID }}
+          DOTENV_CF_PRIVATE_KEY_PATH: ${{ secrets.CF_PRIVATE_KEY_PATH }}
+          DOTENV_EMAIL: ${{ secrets.EMAIL }}
+          DOTENV_NODE_MAILER_PASSWORD: ${{ secrets.NODE_MAILER_PASSWORD }}
+          DOTENV_GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          DOTENV_TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          DOTENV_TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: |
-          if [[ ! "$BACKEND_ENV" =~ [^[:space:]] ]]; then
-            echo "::error::Set BACKEND_ENV in the production environment on GitHub."
-            exit 1
-          fi
-          encoded=$(printf '%s' "$BACKEND_ENV" | base64 -w 0)
-          echo "::add-mask::$encoded"
-          printf 'encoded=%s\n' "$encoded" >> "$GITHUB_OUTPUT"
+          python3 - <<'PYTHON'
+          import base64
+          import os
+          import re
+
+          values = {
+              name.removeprefix("DOTENV_"): value
+              for name, value in os.environ.items()
+              if name.startswith("DOTENV_") and value.strip()
+          }
+          legacy = os.environ["BACKEND_ENV"]
+          if "CONNECTION_STRING" not in values and legacy.strip():
+              dotenv = legacy
+          else:
+              values.setdefault("NODE_ENV", "production")
+              values.setdefault("PORT", "5000")
+              provider = values.setdefault("VIDEO_DELIVERY_PROVIDER", "cloudfront")
+              if provider not in {"s3", "cloudfront"}:
+                  raise SystemExit("::error::Set VIDEO_DELIVERY_PROVIDER to s3 or cloudfront.")
+              if values["NODE_ENV"] != "production":
+                  raise SystemExit("::error::Set NODE_ENV to production in the production environment.")
+
+              required = {
+                  "CONNECTION_STRING", "JWT_ACCESS_SECRET", "JWT_REFRESH_SECRET",
+                  "FRONTEND_URL", "BACKEND_URL", "AWS_REGION", "AWS_ACCESS_KEY",
+                  "AWS_SECRET_KEY", "S3_BUCKET", "RAZORPAY_KEY_ID",
+                  "RAZORPAY_KEY_SECRET", "GEMINI_API_KEY",
+              }
+              if provider == "cloudfront":
+                  required.update({"CF_DOMAIN", "CF_KEY_PAIR_ID", "CF_PRIVATE_KEY_PATH"})
+
+              missing = sorted(required - values.keys())
+              if missing:
+                  raise SystemExit("::error::Missing production environment secrets: " + ", ".join(missing))
+
+              def dotenv_value(name, value):
+                  if re.fullmatch(r"""[^\s#'"`]+""", value):
+                      return value
+                  if "\n" not in value and "\r" not in value and not value.endswith("\\"):
+                      for quote in ("'", "`", '"'):
+                          if quote not in value and (quote != '"' or not re.search(r"\\[nr]", value)):
+                              return quote + value + quote
+                  raise SystemExit("::error::Unsupported dotenv value for " + name)
+
+              dotenv = "".join(
+                  f"{name}={dotenv_value(name, value)}\n"
+                  for name, value in sorted(values.items())
+              )
+
+          encoded = base64.b64encode(dotenv.encode()).decode()
+          print("::add-mask::" + encoded)
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              output.write("encoded=" + encoded + "\n")
+          PYTHON
 
       - name: Deploy via SSH
         uses: appleboy/ssh-action@v1.0.3

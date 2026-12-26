@@ -3,6 +3,7 @@ node_modules
 .env
 .env.*
 !.env.example
+/secret
 .github
 .windsurf
 # Snyk Security Extension - AI Rules (auto-generated)
@@ -14,3 +15,5 @@ keys
 .windsurf/rules/snyk_rules.md
 secret
 FRESH-DEPLOYMENT.md
+
+logs

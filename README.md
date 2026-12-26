@@ -177,15 +177,15 @@ The app will be available at `http://localhost:5173`.
 
 ## Production deployment
 
-In GitHub, open **Settings → Environments → production** and add an environment secret named `BACKEND_ENV`. Paste the complete production `server/.env` as multiline text, including `NODE_ENV=production`. If you already have the production file locally, you can upload it with GitHub CLI.
+In GitHub, open **Settings → Environments → production** and add one environment secret per backend variable, such as `CONNECTION_STRING` and `AWS_ACCESS_KEY`. To upload a completed production dotenv file as individual secrets, use GitHub CLI:
 
 ```bash
-gh secret set BACKEND_ENV --repo Brito-Reji/Ikigai-main --env production < server/.env
+gh secret set --repo Brito-Reji/Ikigai-main --env production --env-file ~/.config/ikigai/production.env
 ```
 
 The backend workflow uses the existing `HOST`, `USERNAME`, and `SSH_KEY` secrets. On pushes to `main`, it writes `server/.env` on EC2 before restarting PM2. In CloudFront mode, set `CF_PRIVATE_KEY_PATH` to the location of the private key on EC2.
 
-To deploy without CloudFront, set `VIDEO_DELIVERY_PROVIDER=s3` in `BACKEND_ENV` and omit the `CF_*` settings. Use the [backend environment template](server/.env.example) and the [deployment guide](FRESH-DEPLOYMENT.md#4-choose-s3-or-cloudfront-video-delivery) for private S3 permissions, CORS, and testing.
+To deploy without CloudFront, set the `VIDEO_DELIVERY_PROVIDER` secret to `s3` and omit the `CF_*` settings. The workflow assembles `server/.env` and validates the required settings before connecting to EC2. Existing deployments can still use `BACKEND_ENV` when the individual `CONNECTION_STRING` secret is absent. Use the [backend environment template](server/.env.example) for the supported secret names.
 
 Set the three frontend `VITE_*` values in the Vercel project's environment settings. Vite includes these values in the public browser bundle.
 
