@@ -1,7 +1,10 @@
 import { GoogleGenAI } from "@google/genai";
 
 
-const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
+const apiKey = process.env.GEMINI_API_KEY?.trim();
+const ai = apiKey ? new GoogleGenAI({ apiKey }) : null;
+
+export const isGeminiAvailable = Boolean(ai);
 
 // get AI response with course context and chat history
 export async function getAIResponse(question, courseContext, chatHistory = []) {

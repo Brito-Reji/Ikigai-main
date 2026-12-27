@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import toast from "react-hot-toast";
 import { useLocation, useNavigate, Link } from "react-router-dom";
 import { XCircle, Home, RefreshCcw, AlertCircle, ArrowRight, Tag, Wallet } from "lucide-react";
 import PaymentFailureCard from "@/components/common/PaymentFailureCard";
@@ -10,29 +10,26 @@ export default function PaymentFailedPage() {
   const location = useLocation();
   const navigate = useNavigate();
   const stateData = location.state || {};
-  let  enrolledDetails = stateData.enrolledDetails;
-  enrolledDetails = {
-    ...enrolledDetails,
-    amount: enrolledDetails.amount/100,
-    courseIds: enrolledDetails.courseIds.map((course) => {return {...course, price: course.price/100}}),
-    originalAmount: enrolledDetails.originalAmount/100,
-    discountAmount: enrolledDetails.discountAmount/100,
-    walletAmountUsed: enrolledDetails.walletAmountUsed/100,
-  }
-  const [courses, setCourses] = useState([]);
+  const order = stateData.enrolledDetails;
+  const enrolledDetails = order && {
+    ...order,
+    amount: order.amount / 100,
+    originalAmount: order.originalAmount / 100,
+    discountAmount: order.discountAmount / 100,
+    walletAmountUsed: order.walletAmountUsed / 100,
+  };
+  const courses = (order?.courseIds ?? []).map(course => ({
+    ...course,
+    price: course.price / 100,
+  }));
 
-  useEffect(() => {
-    console.log("Payment Failed Page - State:", stateData);
-    console.log("Enrolled Details:", enrolledDetails);
-    
-    if (enrolledDetails?.courseIds) {
-      setCourses(enrolledDetails.courseIds);
+  const handleRetry = async () => {
+    if (!stateData.orderId) return;
+    try {
+      await retryPayment(stateData.orderId, navigate, verifyPaymentMutation);
+    } catch (error) {
+      toast.error(error.response?.data?.message || error.message || "Payment retry failed");
     }
-  }, [stateData]);
-
-  const handleRetry = () => {
-    const response = retryPayment(stateData.orderId, navigate, verifyPaymentMutation);
- 
   };
 
   return (
@@ -46,8 +43,7 @@ export default function PaymentFailedPage() {
             Payment Failed
           </h1>
           <p className="text-xl text-gray-600 max-w-3xl mx-auto">
-            We couldn't process your payment. Don't worry, you haven't been charged. 
-            Please try again.
+            We could not confirm your payment. Check your purchase history before trying again.
           </p>
         </div>
 
@@ -112,6 +108,7 @@ export default function PaymentFailedPage() {
             <div className="flex flex-col sm:flex-row gap-4">
               <button 
                 onClick={handleRetry}
+                disabled={!stateData.orderId}
                 className="flex-1 bg-gradient-to-r from-indigo-600 to-purple-700 text-white py-4 px-6 rounded-2xl font-bold text-lg shadow-lg shadow-indigo-200 hover:shadow-xl hover:scale-[1.02] active:scale-[0.98] transition-all flex items-center justify-center gap-3"
               >
                 <RefreshCcw className="w-6 h-6" />

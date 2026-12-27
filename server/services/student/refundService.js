@@ -3,7 +3,7 @@ import { Order } from "../../models/Order.js";
 import { Enrollment } from "../../models/Enrollment.js";
 import { decrementCouponUsageService } from "./couponService.js";
 import { creditWallet } from "./walletService.js";
-import razorpayInstance from "../../config/razorpayConfig.js";
+import { requireRazorpay } from "../../config/razorpayConfig.js";
 import { HTTP_STATUS } from "../../utils/httpStatus.js";
 import { AppError } from "../../errors/AppError.js";
 
@@ -39,19 +39,22 @@ export const processFullRefund = async ({
     refundMethod = "wallet";
   }
 
-  try {
-    // user paid = razorpay portion + wallet portion (coupon is not refunded)
-    const razorpayPortion = Math.round(order.amount);
-    const walletPortion = Math.round(order.walletAmountUsed || 0);
-    const totalUserPaid = razorpayPortion + walletPortion;
+  // User paid the Razorpay portion plus the wallet portion. Coupons are excluded.
+  const razorpayPortion = Math.round(order.amount);
+  const walletPortion = Math.round(order.walletAmountUsed || 0);
+  const totalUserPaid = razorpayPortion + walletPortion;
+  const razorpay = refundMethod === "bank" && razorpayPortion > 0
+    ? requireRazorpay()
+    : null;
 
+  try {
     let refundAmount;
 
-    if (refundMethod === "bank" && razorpayPortion > 0) {
+    if (razorpay) {
       // bank: 80% of razorpay portion to bank
       const bankRefund = Math.round(razorpayPortion * 0.8);
 
-      const refund = await razorpayInstance.payments.refund(
+      const refund = await razorpay.payments.refund(
         payments[0].razorpayPaymentId,
         {
           amount: bankRefund,
@@ -179,10 +182,12 @@ export const processPartialRefund = async ({
       ? Math.round((coursePrice / order.originalAmount) * walletPortion)
       : 0;
 
+  const razorpay = refundMethod === "bank" ? requireRazorpay() : null;
+
   try {
-    if (refundMethod === "bank" && order.paymentMethod !== "wallet") {
+    if (razorpay) {
       // bank refund via razorpay
-      const refund = await razorpayInstance.payments.refund(
+      const refund = await razorpay.payments.refund(
         payment.razorpayPaymentId,
         {
           amount: refundAmount,

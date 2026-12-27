@@ -5,7 +5,8 @@ import { CourseRoom } from "../models/CourseRoom.js";
 import { Course } from "../models/Course.js";
 import { User } from "../models/User.js";
 import { Instructor } from "../models/Instructor.js";
-import { getAIResponse } from "./Gemini.js";
+import { getAIResponse, isGeminiAvailable } from "./Gemini.js";
+import { HTTP_STATUS } from "../utils/httpStatus.js";
 
 // store active users
 const activeUsers = new Map();
@@ -208,6 +209,14 @@ export const initChatSocket = io => {
         });
         // check if @AI mentioned in message
         if (content.toLowerCase().includes("@ai")) {
+          if (!isGeminiAvailable) {
+            socket.emit("room:ai-unavailable", {
+              status: HTTP_STATUS.SERVICE_UNAVAILABLE,
+              message: "The AI assistant is currently unavailable",
+            });
+            return;
+          }
+
           // get course context
           const room = await CourseRoom.findById(roomId);
           const course = await Course.findById(room.course).select(

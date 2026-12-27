@@ -1,4 +1,4 @@
-import razorpayInstance from "../../config/razorpayConfig.js";
+import { requireRazorpay } from "../../config/razorpayConfig.js";
 import crypto from "crypto";
 import { Course } from "../../models/Course.js";
 import { Payment } from "../../models/Payment.js";
@@ -43,6 +43,7 @@ export const createOrderService = async ({
   couponCode,
   useWallet = false,
 }) => {
+  const razorpay = requireRazorpay();
   const courses = await Course.find({
     _id: { $in: courseIds },
     published: true,
@@ -116,7 +117,7 @@ export const createOrderService = async ({
 
   let razorpayOrder;
   try {
-    razorpayOrder = await razorpayInstance.orders.create(options);
+    razorpayOrder = await razorpay.orders.create(options);
   } catch (err) {
     console.error("Razorpay order creation failed:", err);
     throw new AppError(
@@ -320,7 +321,7 @@ export const verifyPaymentService = ({
   razorpay_signature,
 }) => {
   const expectedSignature = crypto
-    .createHmac("sha256", process.env.RAZORPAY_KEY_SECRET)
+    .createHmac("sha256", requireRazorpay().key_secret)
     .update(`${razorpay_order_id}|${razorpay_payment_id}`)
     .digest("hex");
 
@@ -336,6 +337,7 @@ export const updatePaymentStatusService = async ({
   razorpay_payment_id,
   razorpay_signature,
 }) => {
+  requireRazorpay();
   const order = await Order.findOne({ razorpayOrderId: razorpay_order_id });
 
   if (!order) {
@@ -438,6 +440,7 @@ export const getOrderHistoryService = async userId => {
   return ordersWithPayments;
 };
 export const retryOrderService = async ({ orderId, userId }) => {
+  requireRazorpay();
   const order = await Order.findOne({ _id: orderId, userId });
 
   if (!order) {

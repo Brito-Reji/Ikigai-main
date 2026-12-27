@@ -1,4 +1,5 @@
 import { io } from "socket.io-client";
+import toast from "react-hot-toast";
 
 
 const getSocketUrl = () => {
@@ -36,6 +37,10 @@ export const connectSocket = token => {
 
   socket.on("connect_error", err => {
     console.error("Socket connection error:", err.message);
+  });
+
+  socket.on("room:ai-unavailable", ({ message }) => {
+    toast.error(message);
   });
 
   socket.on("disconnect", reason => {

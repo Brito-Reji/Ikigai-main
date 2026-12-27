@@ -154,7 +154,7 @@ const CheckoutPage = () => {
 
     } catch (error) {
       console.error("Checkout Payment error:", error);
-      const msg = error?.response?.data?.message || "Payment was cancelled or failed";
+      const msg = error?.response?.data?.message || error.message || "Payment was cancelled or failed";
       toast.error(msg);
     } finally {
       setProcessing(false);

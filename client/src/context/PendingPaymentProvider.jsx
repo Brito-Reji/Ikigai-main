@@ -5,6 +5,7 @@ import { startRazorpayPayment, retryPayment } from "@/services/razorpayService";
 import { useVerifyPayment } from "@/hooks/useCourses";
 import { useAuth } from "@/hooks/useRedux";
 import api from "@/api/axiosConfig";
+import toast from "react-hot-toast";
 
 const PendingPaymentContext = createContext();
 
@@ -93,6 +94,7 @@ export const PendingPaymentProvider = ({ children }) => {
       closePaymentModal();
     } catch (err) {
       console.error("Payment error:", err);
+      toast.error(err.response?.data?.message || err.message || "Payment failed");
     } finally {
       setIsLoading(false);
     }

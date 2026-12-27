@@ -1,4 +1,33 @@
 import api from "@/api/axiosConfig";
+import toast from "react-hot-toast";
+
+const key = import.meta.env.VITE_RAZORPAY_KEY_ID?.trim();
+let checkoutScript;
+
+const loadRazorpay = async () => {
+  if (!key) throw new Error("Checkout is currently unavailable");
+  if (typeof window.Razorpay === "function") return window.Razorpay;
+
+  checkoutScript ??= new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    const fail = () => {
+      script.remove();
+      reject(new Error("Could not load checkout. Please try again."));
+    };
+    script.src = "https://checkout.razorpay.com/v1/checkout.js";
+    script.onload = () => {
+      if (typeof window.Razorpay === "function") resolve(window.Razorpay);
+      else fail();
+    };
+    script.onerror = fail;
+    document.head.appendChild(script);
+  }).catch(error => {
+    checkoutScript = undefined;
+    throw error;
+  });
+
+  return checkoutScript;
+};
 
 export const startRazorpayPayment = async (
   courseIds,
@@ -33,8 +62,9 @@ export const startRazorpayPayment = async (
     return response;
   }
 
+  const Razorpay = await loadRazorpay();
   const options = {
-    key: import.meta.env.VITE_RAZORPAY_KEY_ID,
+    key,
     amount: order.amount,
     currency: "INR",
     order_id: order.razorpayOrderId,
@@ -55,6 +85,10 @@ export const startRazorpayPayment = async (
         });
       } catch (err) {
         console.error("Payment verification error:", err);
+        if (err.response?.status === 503) {
+          toast.error("Payment verification is currently unavailable. Check your purchase history before retrying.");
+          return;
+        }
 
         navigate("/payment/failed", {
           replace: true,
@@ -69,7 +103,7 @@ export const startRazorpayPayment = async (
     },
   };
 
-  const rzp = new window.Razorpay(options);
+  const rzp = new Razorpay(options);
 
   rzp.on("payment.failed", function (response) {
     console.error("Payment failed:", response.error);
@@ -102,8 +136,9 @@ export const retryPayment = async (
 
   const order = response.data.data;
 
+  const Razorpay = await loadRazorpay();
   const options = {
-    key: import.meta.env.VITE_RAZORPAY_KEY_ID,
+    key,
     amount: order.amount,
     currency: "INR",
     order_id: order.razorpayOrderId,
@@ -127,6 +162,10 @@ export const retryPayment = async (
         });
       } catch (err) {
         console.error("Payment verification error:", err);
+        if (err.response?.status === 503) {
+          toast.error("Payment verification is currently unavailable. Check your purchase history before retrying.");
+          return;
+        }
 
         navigate("/payment/failed", {
           replace: true,
@@ -141,7 +180,7 @@ export const retryPayment = async (
     },
   };
 
-  const rzp = new window.Razorpay(options);
+  const rzp = new Razorpay(options);
 
   rzp.on("payment.failed", function (response) {
     console.error("Payment failed:", response.error);
